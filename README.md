@@ -1,3 +1,5 @@
+**This plugin is looking for a maintainer**
+
 # Pitest History Plugin
 
 Adds support for basic incremental analysis to Pitest.

@@ -10,7 +10,6 @@ import org.pitest.classpath.ClassPath;
 import org.pitest.classpath.ClassloaderByteArraySource;
 import org.pitest.classpath.CodeSource;
 import org.pitest.classpath.ProjectClassPaths;
-import org.pitest.functional.Streams;
 import org.pitest.mutationtest.config.PluginServices;
 import org.pitest.mutationtest.config.ReportOptions;
 import org.pitest.mutationtest.config.SettingsFactory;
@@ -43,7 +42,7 @@ public class HistoryTest {
         AnalysisResult run2 = runPitest(project);
 
         assertSameNumberOfMutationsKilled(run1, run2);
-        assertThat(numberOfTestsRun(run2)).isEqualTo(0);
+        assertThat(numberOfTestsRun(run2)).isZero();
     }
 
 
@@ -84,7 +83,7 @@ public class HistoryTest {
 
         AnalysisResult run2 = runPitest(project);
 
-        assertThat(getTotalDetectedMutations(run2)).isEqualTo(0);
+        assertThat(getTotalDetectedMutations(run2)).isZero();
         assertThat(run1).isNotEqualTo(run2);
     }
 
@@ -118,7 +117,7 @@ public class HistoryTest {
         return run2.getStatistics().get().getMutationStatistics().getTotalDetectedMutations();
     }
 
-    private AnalysisResult runPitest(Project project) throws IOException {
+    private AnalysisResult runPitest(Project project) {
         EntryPoint entryPoint = new EntryPoint();
         ReportOptions data = new ReportOptions();
         data.setReportDir(project.reportsDir());
@@ -138,6 +137,7 @@ public class HistoryTest {
 
     private SettingsFactory settingsFactory(Project project, ReportOptions data) {
         return new SettingsFactory(data, PluginServices.makeForContextLoader()) {
+            @Override
             public CodeSource createCodeSource(ProjectClassPaths classPath) {
                 ClassloaderByteArraySource bas = ClassloaderByteArraySource.fromContext();
                 Repository r = new Repository(bas);
@@ -226,7 +226,7 @@ public class HistoryTest {
                     @Override
                     public Collection<ClassHash> fetchClassHashes(Collection<ClassName> classes) {
                         return classes.stream()
-                                .flatMap(c -> Streams.fromOptional(fetchClassHash(c)))
+                                .flatMap(c -> fetchClassHash(c).stream())
                                 .collect(Collectors.toList());
                     }
 
@@ -244,7 +244,7 @@ public class HistoryTest {
         Path root = tempFolder.getRoot().toPath();
         Path project = Files.createDirectories(root.resolve("project"));
         Files.createDirectory(project.resolve("reports"));
-        return new Project(project, asList(c), asList(tests));
+        return new Project(project, singletonList(c), asList(tests));
     }
 
     private void assertSameNumberOfMutationsKilled(AnalysisResult r, AnalysisResult r2) {

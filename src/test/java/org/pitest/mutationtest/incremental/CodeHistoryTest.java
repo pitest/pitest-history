@@ -105,7 +105,7 @@ public class CodeHistoryTest {
   private void setCurrentClassPath(final HierarchicalClassId currentId) {
     final ClassInfo currentClass = ClassInfoMother.make(currentId.getId());
     when(this.classInfoSource.fetchClassHash(ClassName.fromString("foo")))
-    .thenReturn(Optional.ofNullable(currentClass));
+    .thenReturn(Optional.of(currentClass));
   }
 
   private void setCurrentClassPath(final ClassInfo info) {

@@ -24,6 +24,7 @@ import java.util.*;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
+import java.util.logging.SimpleFormatter;
 import java.util.logging.Logger;
 
 import static java.util.Arrays.asList;
@@ -296,7 +297,7 @@ public class IncrementalAnalyserTest {
                             0,
                             KILLED,
                             singletonList(killingTest),
-                            emptyList())));
+                            emptyList(), emptyList())));
 
     when(this.history.getPreviousResult(md2.getId()))
             .thenReturn(Optional.of(
@@ -304,11 +305,11 @@ public class IncrementalAnalyserTest {
                             0,
                             KILLED,
                             singletonList(killingTest),
-                            emptyList())));
+                            emptyList(), emptyList())));
 
     when(this.history.getPreviousResult(md3.getId()))
             .thenReturn(Optional.of(
-                    new MutationStatusTestPair(0, SURVIVED, emptyList(), emptyList())));
+                    new MutationStatusTestPair(0, SURVIVED, emptyList(), emptyList(), emptyList())));
 
     when(this.history.getPreviousResult(md4.getId()))
             .thenReturn(Optional.empty());
@@ -374,7 +375,7 @@ public class IncrementalAnalyserTest {
       protected boolean matchesSafely(final MutationResult item,
                                       final Description mismatchDescription) {
         Optional<String> itemKillingTest = item.getKillingTest();
-        if (!itemKillingTest.isPresent()) {
+        if (itemKillingTest.isEmpty()) {
           mismatchDescription
                   .appendText("a mutation result with no killing test");
           return false;
@@ -404,16 +405,20 @@ public class IncrementalAnalyserTest {
       final String... test) {
     when(this.history.getPreviousResult(any(MutationIdentifier.class)))
     .thenReturn(Optional.of(
-            new MutationStatusTestPair(0, status, asList(test), emptyList())));
+            new MutationStatusTestPair(0, status, asList(test), emptyList(), emptyList())));
   }
 
   private static class LogCatcher extends Handler {
 
     final ArrayList<String> logEntries = new ArrayList<>();
 
+    LogCatcher() {
+      setFormatter(new SimpleFormatter());
+    }
+
     @Override
     public void publish(final LogRecord record) {
-      logEntries.add(record.getMessage());
+      logEntries.add(getFormatter().formatMessage(record));
     }
 
     @Override

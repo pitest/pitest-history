@@ -24,10 +24,14 @@ public class ObjectOutputStreamHistory implements History {
   /**
    * Bounds on the object graph accepted from a history file. History files are
    * an untrusted input (they are commonly shared through CI caches), so they
-   * must not be able to exhaust the build's memory or stack.
+   * must not be able to exhaust the build's memory or stack. These are sanity
+   * bounds on a malformed graph, not tuning knobs: the allowlist is the
+   * security control, and a legitimate history accumulates results across runs
+   * (roughly 15-20 references per result), so the reference bound is
+   * intentionally high.
    */
-  private static final long MAX_DEPTH        = 100L;
-  private static final long MAX_REFERENCES   = 100_000L;
+  static final long MAX_DEPTH        = 100L;
+  static final long MAX_REFERENCES   = 10_000_000L;
   private static final long MAX_ARRAY_LENGTH = 1_000_000L;
 
   private static final Set<String> ALLOWED_JAVA_LANG_CLASSES = Set.of(
@@ -65,7 +69,7 @@ public class ObjectOutputStreamHistory implements History {
    * written by this plugin, JDK value types, and collection implementations are
    * accepted; everything else is rejected before it can be instantiated.
    */
-  private static final ObjectInputFilter HISTORY_FILE_FILTER = info -> {
+  static final ObjectInputFilter HISTORY_FILE_FILTER = info -> {
     if ((info.depth() > MAX_DEPTH) || (info.references() > MAX_REFERENCES)
         || (info.arrayLength() > MAX_ARRAY_LENGTH)) {
       return ObjectInputFilter.Status.REJECTED;

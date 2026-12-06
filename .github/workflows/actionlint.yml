@@ -56,8 +56,13 @@ jobs:
             exit 0
           fi
 
+          # Keep only files that still exist: a deleted/renamed workflow would
+          # otherwise be passed as a glob that matches nothing, and the action
+          # then runs actionlint with no arguments, linting the whole directory.
           files="$(git diff --name-only "$base...HEAD" -- '.github/workflows/' \
-            | grep -E '\.ya?ml$' | paste -sd, - || true)"
+            | grep -E '\.ya?ml$' \
+            | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
+            | paste -sd, - || true)"
           if [ -z "$files" ]; then
             echo "No workflow files changed, nothing to lint."
           else

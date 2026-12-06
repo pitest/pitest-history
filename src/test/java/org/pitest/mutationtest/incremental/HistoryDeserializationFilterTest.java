@@ -20,6 +20,7 @@ import org.pitest.mutationtest.report.MutationTestResultMother;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectOutputStream;
 import java.io.PrintWriter;
 import java.io.Reader;
@@ -27,6 +28,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
@@ -36,6 +38,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -125,6 +128,96 @@ public class HistoryDeserializationFilterTest {
     assertEquals(expectedResults, reader.getHistoricResults());
   }
 
+  @Test
+  public void appliesFilterWhenReadingClassPath() throws IOException {
+    final HierarchicalClassId foo = new HierarchicalClassId(
+        new ClassIdentifier(0, ClassName.fromString("foo")), "");
+    final String history = "1\n"
+        + serialize(new HostileClassHistory(foo, COV)) + "\n";
+
+    final ObjectOutputStreamHistory testee = historyFor(history);
+    testee.initialize();
+
+    assertTrue(testee.getHistoricClassPath().isEmpty());
+  }
+
+  @Test
+  public void rejectsFileClass() {
+    assertEquals(ObjectInputFilter.Status.REJECTED, check(File.class));
+  }
+
+  @Test
+  public void rejectsJndiClass() {
+    assertEquals(ObjectInputFilter.Status.REJECTED,
+        check(javax.naming.InitialContext.class));
+  }
+
+  @Test
+  public void allowsPitestValueClass() {
+    assertEquals(ObjectInputFilter.Status.ALLOWED, check(ClassHistory.class));
+  }
+
+  @Test
+  public void allowsString() {
+    assertEquals(ObjectInputFilter.Status.ALLOWED, check(String.class));
+  }
+
+  @Test
+  public void allowsArrayList() {
+    assertEquals(ObjectInputFilter.Status.ALLOWED, check(ArrayList.class));
+  }
+
+  @Test
+  public void rejectsArrayOfDisallowedComponent() {
+    assertEquals(ObjectInputFilter.Status.REJECTED, check(File[].class));
+  }
+
+  @Test
+  public void allowsArrayOfAllowedComponent() {
+    assertEquals(ObjectInputFilter.Status.ALLOWED, check(String[].class));
+  }
+
+  @Test
+  public void returnsUndecidedForNullSerialClass() {
+    assertEquals(ObjectInputFilter.Status.UNDECIDED, check(filterInfo(null)));
+  }
+
+  @Test
+  public void rejectsGraphDeeperThanLimit() {
+    final ObjectInputFilter.FilterInfo info = filterInfo(String.class);
+    when(info.depth()).thenReturn(ObjectOutputStreamHistory.MAX_DEPTH + 1);
+
+    assertEquals(ObjectInputFilter.Status.REJECTED, check(info));
+  }
+
+  @Test
+  public void rejectsGraphWithTooManyReferences() {
+    final ObjectInputFilter.FilterInfo info = filterInfo(String.class);
+    when(info.references())
+        .thenReturn(ObjectOutputStreamHistory.MAX_REFERENCES + 1);
+
+    assertEquals(ObjectInputFilter.Status.REJECTED, check(info));
+  }
+
+  private static ObjectInputFilter.Status check(Class<?> serialClass) {
+    return check(filterInfo(serialClass));
+  }
+
+  private static ObjectInputFilter.Status check(
+      ObjectInputFilter.FilterInfo info) {
+    return ObjectOutputStreamHistory.HISTORY_FILE_FILTER.checkInput(info);
+  }
+
+  private static ObjectInputFilter.FilterInfo filterInfo(Class<?> serialClass) {
+    final ObjectInputFilter.FilterInfo info = mock(
+        ObjectInputFilter.FilterInfo.class);
+    when(info.depth()).thenReturn(1L);
+    when(info.references()).thenReturn(1L);
+    when(info.arrayLength()).thenReturn(-1L);
+    doReturn(serialClass).when(info).serialClass();
+    return info;
+  }
+
   private ObjectOutputStreamHistory historyFor(String history) {
     return new ObjectOutputStreamHistory(this.code, this.writerFactory,
         Optional.of(new StringReader(history)));
@@ -136,6 +229,20 @@ public class HistoryDeserializationFilterTest {
       out.writeObject(value);
     }
     return Base64.getEncoder().encodeToString(bytes.toByteArray());
+  }
+
+  /**
+   * Allowed by package name, but carries a field of a disallowed type. Without
+   * the filter installed this would deserialize successfully and populate the
+   * historic classpath, so this proves the filter is actually applied.
+   */
+  private static final class HostileClassHistory extends ClassHistory {
+    private static final long serialVersionUID = 1L;
+    private final File payload = new File("hostile-nested");
+
+    HostileClassHistory(HierarchicalClassId id, String coverageId) {
+      super(id, coverageId);
+    }
   }
 
 }

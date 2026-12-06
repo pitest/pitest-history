@@ -1,0 +1,40 @@
+name: Pitest compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'pom.xml'
+      - 'src/**'
+      - 'compatibility-test/**'
+      - 'scripts/check-pitest-compatibility.sh'
+      - '.github/workflows/compatibility.yml'
+  push:
+    branches:
+      - 'main'
+    paths:
+      - 'pom.xml'
+      - 'src/**'
+      - 'compatibility-test/**'
+      - 'scripts/check-pitest-compatibility.sh'
+      - '.github/workflows/compatibility.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: Pitest compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 'Checkout from Git'
+        uses: actions/checkout@v7
+      - name: 'Set up JDK 11'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+      - name: 'Check pitest compatibility'
+        run: ./scripts/check-pitest-compatibility.sh

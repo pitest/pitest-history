@@ -1,0 +1,78 @@
+name: Lint workflows
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The existing workflows do not pass actionlint yet (checkout/cache@v3 are
+      # flagged as too old to run, and release.yml has shellcheck findings), so
+      # linting the whole directory would fail every run for unrelated reasons.
+      # Until main is clean, lint only the workflow files touched by this change.
+      # Once main is clean, drop this step and let actionlint lint .github/workflows.
+      - name: Collect changed workflow files
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          case "$EVENT_NAME" in
+            pull_request)
+              git fetch --no-tags origin "$BASE_REF"
+              base=FETCH_HEAD
+              ;;
+            push)
+              base="$BEFORE"
+              ;;
+            *)
+              # workflow_dispatch has no base commit, so lint the tip commit.
+              base="$(git rev-parse HEAD^ 2>/dev/null || true)"
+              ;;
+          esac
+
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit to diff against, nothing to lint."
+            echo "files=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Keep only files that still exist: a deleted/renamed workflow would
+          # otherwise be passed as a glob that matches nothing, and the action
+          # then runs actionlint with no arguments, linting the whole directory.
+          files="$(git diff --name-only "$base...HEAD" -- '.github/workflows/' \
+            | grep -E '\.ya?ml$' \
+            | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
+            | paste -sd, - || true)"
+          if [ -z "$files" ]; then
+            echo "No workflow files changed, nothing to lint."
+          else
+            echo "Linting: $files"
+          fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: actionlint
+        if: steps.changed.outputs.files != ''
+        uses: raven-actions/actionlint@v2.3.0
+        with:
+          files: ${{ steps.changed.outputs.files }}
+          cache: false

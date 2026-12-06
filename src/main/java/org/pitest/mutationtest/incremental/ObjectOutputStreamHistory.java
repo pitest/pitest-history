@@ -21,6 +21,94 @@ public class ObjectOutputStreamHistory implements History {
   private static final Logger                                   LOG               = Log
       .getLogger();
 
+  /**
+   * Bounds on the object graph accepted from a history file. History files are
+   * an untrusted input (they are commonly shared through CI caches), so they
+   * must not be able to exhaust the build's memory or stack.
+   */
+  private static final long MAX_DEPTH        = 100L;
+  private static final long MAX_REFERENCES   = 100_000L;
+  private static final long MAX_ARRAY_LENGTH = 1_000_000L;
+
+  private static final Set<String> ALLOWED_JAVA_LANG_CLASSES = Set.of(
+      "java.lang.String",
+      "java.lang.Boolean",
+      "java.lang.Byte",
+      "java.lang.Short",
+      "java.lang.Integer",
+      "java.lang.Long",
+      "java.lang.Float",
+      "java.lang.Double",
+      "java.lang.Character",
+      // Superclasses reported to the filter for boxed primitives and enums.
+      "java.lang.Number",
+      "java.lang.Enum");
+
+  private static final Set<String> ALLOWED_JAVA_UTIL_CLASSES = Set.of(
+      "java.util.ArrayList",
+      "java.util.LinkedList",
+      "java.util.Vector",
+      "java.util.ArrayDeque",
+      "java.util.PriorityQueue",
+      "java.util.HashMap",
+      "java.util.LinkedHashMap",
+      "java.util.TreeMap",
+      "java.util.Hashtable",
+      "java.util.EnumMap",
+      "java.util.HashSet",
+      "java.util.LinkedHashSet",
+      "java.util.TreeSet",
+      "java.util.EnumSet");
+
+  /**
+   * Allowlist for objects read from the history file. Only the value types
+   * written by this plugin, JDK value types, and collection implementations are
+   * accepted; everything else is rejected before it can be instantiated.
+   */
+  private static final ObjectInputFilter HISTORY_FILE_FILTER = info -> {
+    if ((info.depth() > MAX_DEPTH) || (info.references() > MAX_REFERENCES)
+        || (info.arrayLength() > MAX_ARRAY_LENGTH)) {
+      return ObjectInputFilter.Status.REJECTED;
+    }
+
+    Class<?> clazz = info.serialClass();
+    if (clazz == null) {
+      // Not a class (e.g. a back-reference or a primitive value).
+      return ObjectInputFilter.Status.UNDECIDED;
+    }
+
+    while (clazz.isArray()) {
+      clazz = clazz.getComponentType();
+    }
+
+    if (clazz == Object.class) {
+      // Component type of a reference array; its elements are checked
+      // individually as they are deserialized.
+      return ObjectInputFilter.Status.ALLOWED;
+    }
+
+    return isAllowed(clazz) ? ObjectInputFilter.Status.ALLOWED
+        : ObjectInputFilter.Status.REJECTED;
+  };
+
+  private static boolean isAllowed(Class<?> clazz) {
+    if (clazz.isPrimitive()) {
+      return true;
+    }
+
+    final String name = clazz.getName();
+    if (name.startsWith("org.pitest.")) {
+      return true;
+    }
+    if (ALLOWED_JAVA_LANG_CLASSES.contains(name)
+        || ALLOWED_JAVA_UTIL_CLASSES.contains(name)) {
+      return true;
+    }
+    return name.startsWith("java.util.Collections$")
+        || name.startsWith("java.util.Arrays$")
+        || name.startsWith("java.util.ImmutableCollections$");
+  }
+
   private final CodeSource code;
   private final WriterFactory                                   outputFactory;
   private final BufferedReader                                  input;
@@ -132,6 +220,7 @@ public class ObjectOutputStreamHistory implements History {
           Base64.getDecoder().decode(string));
       final ObjectInputStream objectInputStream = new ObjectInputStream(
           byteArrayInputStream);
+      objectInputStream.setObjectInputFilter(HISTORY_FILE_FILTER);
       return clazz.cast(objectInputStream.readObject());
     } catch (final ClassNotFoundException e) {
       throw Unchecked.translateCheckedException(e);

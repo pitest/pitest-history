@@ -1,4 +1,6 @@
-**This plugin is looking for a maintainer**
+**This plugin is now maintained in the fork below**
+
+https://github.com/spanishkangaroo/pitest-history2
 
 # Pitest History Plugin
 

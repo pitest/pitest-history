@@ -73,7 +73,7 @@ public class ObjectOutputStreamHistoryTest {
 
         final Reader reader = new StringReader(this.output.toString());
         this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
-            Optional.ofNullable(reader));
+            Optional.of(reader));
         this.testee.initialize();
 
         final Map<ClassName, ClassHistory> expected = new HashMap<>();
@@ -96,7 +96,7 @@ public class ObjectOutputStreamHistoryTest {
 
         final Reader reader = new StringReader(this.output.toString());
         this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
-            Optional.ofNullable(reader));
+            Optional.of(reader));
         this.testee.initialize();
         final Map<MutationIdentifier, MutationStatusTestPair> expected = new HashMap<>();
         expected.put(mr.getDetails().getId(), mr.getStatusTestPair());
@@ -129,7 +129,7 @@ public class ObjectOutputStreamHistoryTest {
 
         final Reader reader = new StringReader(this.output.toString());
         this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
-            Optional.ofNullable(reader));
+            Optional.of(reader));
         this.testee.initialize();
 
         assertFalse(this.testee.getHistoricResults().isEmpty());
@@ -150,10 +150,28 @@ public class ObjectOutputStreamHistoryTest {
 
         final Reader reader = new StringReader(this.output.toString());
         this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
-                Optional.ofNullable(reader));
+                Optional.of(reader));
         this.testee.initialize();
 
         assertFalse(this.testee.getHistoricResults().isEmpty());
+    }
+
+    @Test
+    public void doesNotErrorOnEmptyHistoryFile() {
+        this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
+                Optional.of(new StringReader("")));
+        this.testee.initialize();
+
+        assertTrue(this.testee.getHistoricResults().isEmpty());
+    }
+
+    @Test
+    public void doesNotErrorOnTruncatedClassPath() {
+        this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
+                Optional.of(new StringReader("2\n")));
+        this.testee.initialize();
+
+        assertTrue(this.testee.getHistoricResults().isEmpty());
     }
 
     private String pitest14HistoryFile() {
@@ -170,7 +188,7 @@ public class ObjectOutputStreamHistoryTest {
         final HierarchicalClassId... classIdentifiers) {
         this.testee = new ObjectOutputStreamHistory(this.code, this.writerFactory,
             Optional.<Reader> empty());
-        final Collection<ClassHash> ids = Arrays.asList(classIdentifiers).stream()
+        final Collection<ClassHash> ids = Arrays.stream(classIdentifiers)
                 .map(id -> new ClassHash() {
                     @Override
                     public ClassIdentifier getId() {

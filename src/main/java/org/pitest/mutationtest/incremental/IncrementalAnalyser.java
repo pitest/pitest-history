@@ -13,8 +13,9 @@ import org.pitest.util.Log;
 import java.util.*;
 import java.util.Map.Entry;
 import java.util.function.Predicate;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 class IncrementalAnalyser implements MutationAnalyser {
 
@@ -38,9 +39,9 @@ class IncrementalAnalyser implements MutationAnalyser {
       final Optional<MutationStatusTestPair> maybeResult = this.history
           .getPreviousResult(each.getId());
       // discard the mutant if no existing result
-      if (maybeResult.isPresent()) {
-        mrs.add(analyseFromHistory(each, maybeResult.get()));
-      }
+        maybeResult.ifPresent(
+                mutationStatusTestPair -> mrs.add(analyseFromHistory(each, mutationStatusTestPair))
+        );
     }
 
     logTotals();
@@ -54,14 +55,14 @@ class IncrementalAnalyser implements MutationAnalyser {
     for (final Entry<DetectionStatus, Long> each : this.preAnalysed.entrySet()) {
       final Long numberOfMutationsInStatus = each.getValue();
       final DetectionStatus mutationStatus = each.getKey();
-      LOG.fine("Incremental analysis set " + numberOfMutationsInStatus
-          + " mutations to a status of " + mutationStatus);
+      LOG.log(Level.FINE, "Incremental analysis set {0,number,#} mutations to a status of {1}",
+          new Object[] { numberOfMutationsInStatus, mutationStatus });
       if (mutationStatus != DetectionStatus.NOT_STARTED) {
         numberOfReducedMutations += numberOfMutationsInStatus;
       }
     }
 
-    LOG.info("Incremental analysis reduced number of mutations by " + numberOfReducedMutations );
+    LOG.log(Level.INFO, "Incremental analysis reduced number of mutations by {0,number,#}", numberOfReducedMutations);
   }
 
   private MutationResult analyseFromHistory(MutationDetails each, MutationStatusTestPair mutationStatusTestPair) {
@@ -105,7 +106,6 @@ class IncrementalAnalyser implements MutationAnalyser {
   }
   private List<String> filterUnchangedKillingTests(final MutationDetails each,
                                                    final MutationStatusTestPair mutationStatusTestPair) {
-
     return this.coverage.getTestsForClass(each.getClassName()).stream()
         .filter(isAKillingTestFor(mutationStatusTestPair))
         .filter(testClassDidNotChange())
@@ -130,7 +130,7 @@ class IncrementalAnalyser implements MutationAnalyser {
             .findFirst();
 
     // last killing test is no longer available
-    if (!maybeKillingTest.isPresent()) {
+    if (maybeKillingTest.isEmpty()) {
       return analyseFromScratch(mutation);
     }
 
@@ -155,7 +155,7 @@ class IncrementalAnalyser implements MutationAnalyser {
       final List<String> succeedingTests) {
     updatePreanalysedTotal(status);
     return new MutationResult(each, new MutationStatusTestPair(0, status,
-        killingTests, succeedingTests));
+        killingTests, succeedingTests, Collections.emptyList()));
   }
 
   private void updatePreanalysedTotal(final DetectionStatus status) {

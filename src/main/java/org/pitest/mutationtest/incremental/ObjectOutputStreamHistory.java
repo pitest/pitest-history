@@ -13,6 +13,7 @@ import org.pitest.util.Unchecked;
 
 import java.io.*;
 import java.util.*;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -109,7 +110,7 @@ public class ObjectOutputStreamHistory implements History {
         line = this.input.readLine();
       }
     } catch (final Exception e) {
-      LOG.warning("Could not read previous results");
+      LOG.log(Level.WARNING, "Could not read previous results", e);
     }
   }
 
@@ -121,8 +122,8 @@ public class ObjectOutputStreamHistory implements History {
             ClassHistory.class);
         this.previousClassPath.put(coverage.getName(), coverage);
       }
-    } catch (final IOException e) {
-      LOG.warning("Could not read previous classpath");
+    } catch (final Exception e) {
+      LOG.log(Level.WARNING, "Could not read previous classpath", e);
     }
   }
 
